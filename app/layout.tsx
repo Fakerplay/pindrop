@@ -1,7 +1,10 @@
 import "./globals.css";
 import type { Metadata } from "next";
 
-export const metadata: Metadata = { title: "PinDrop — Pinterest and YouTube video downloader", description: "Download Pinterest and YouTube videos, one at a time or in bulk." };
+import { YOUTUBE_ENABLED } from "@/lib/flags";
+
+const sources = YOUTUBE_ENABLED ? "Pinterest and YouTube" : "Pinterest";
+export const metadata: Metadata = { title: `PinDrop — ${sources} video downloader`, description: `Download ${sources} videos, one at a time or in bulk.` };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

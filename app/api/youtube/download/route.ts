@@ -1,5 +1,6 @@
 // Streams a YouTube download through our server. Uses yt-dlp when installed,
 // otherwise youtubei.js (stream URLs only work from the IP that requested them).
+import { YOUTUBE_ENABLED } from "@/lib/flags";
 import { yt } from "@/lib/youtube";
 import { capabilities, ytdlpDownload } from "@/lib/ytdlp";
 
@@ -7,7 +8,10 @@ export const runtime = "nodejs";
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
 
+const disabled = () => new Response("YouTube downloads are turned off on this server", { status: 404 });
+
 export async function GET(req: Request) {
+  if (!YOUTUBE_ENABLED) return disabled();
   const { searchParams } = new URL(req.url);
   const id = searchParams.get("id") || "";
   const f = searchParams.get("f") || "";

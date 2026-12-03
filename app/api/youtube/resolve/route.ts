@@ -1,11 +1,15 @@
 import { NextResponse } from "next/server";
+import { YOUTUBE_ENABLED } from "@/lib/flags";
 import { parseYouTube, getYouTubeVideo, getYouTubePlaylist } from "@/lib/youtube";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 export const dynamic = "force-dynamic";
 
+const disabled = () => new Response("YouTube downloads are turned off on this server", { status: 404 });
+
 export async function POST(req: Request) {
+  if (!YOUTUBE_ENABLED) return disabled();
   try {
     const { url } = await req.json();
     if (!url || typeof url !== "string") return NextResponse.json({ error: "Missing url" }, { status: 400 });

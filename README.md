@@ -26,6 +26,9 @@ npm run dev     # http://localhost:3000
 - `app/api/youtube/download`: streams the chosen format through the server (YouTube stream URLs only work from the IP that requested them).
 - `lib/sources.ts`: per-tab copy, link matching and result mapping. Add a new source here and it gets its own tab.
 
+## Hosted vs local
+The YouTube tab is on with `npm run dev` and off in production builds (`npm run build` / Vercel), because YouTube blocks downloads from hosting servers. When it's off, the tab is hidden and the YouTube API routes return 404. Set `NEXT_PUBLIC_ENABLE_YOUTUBE=1` to force it on or `=0` to force it off (rebuild after changing it).
+
 ## YouTube setup (recommended)
 YouTube downloads work best through yt-dlp. On a Mac:
 ```

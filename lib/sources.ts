@@ -1,3 +1,5 @@
+import { YOUTUBE_ENABLED } from "./flags";
+
 // Client-side description of each download source. The Downloader component
 // renders the same UI for every source from this config.
 
@@ -199,4 +201,4 @@ export const youtube: Source = {
   },
 };
 
-export const SOURCES = [pinterest, youtube];
+export const SOURCES = YOUTUBE_ENABLED ? [pinterest, youtube] : [pinterest];

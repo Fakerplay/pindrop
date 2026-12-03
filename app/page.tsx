@@ -50,6 +50,7 @@ export default function Home() {
         <span className="hud"><span className="hudSub">Video downloader</span><span className="coin"><span className="blink">Insert link</span></span></span>
       </header>
 
+      {SOURCES.length > 1 && (
       <div className="tabsRow">
       <div className="tabs" role="tablist" aria-label="Video source">
         {SOURCES.map((s) => (
@@ -67,6 +68,7 @@ export default function Home() {
         ))}
       </div>
       </div>
+      )}
 
       {/* Both panels stay mounted so each tab keeps its own links and results. */}
       {SOURCES.map((s) => (
