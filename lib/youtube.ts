@@ -1,6 +1,7 @@
 // YouTube extraction helpers (server-side only)
 import vm from "node:vm";
 import { Innertube, Platform, UniversalCache } from "youtubei.js";
+import { capabilities, ytdlpPlaylist, ytdlpVideo } from "./ytdlp";
 
 // youtubei.js needs a JS evaluator to decipher stream URLs. Run the player
 // snippet in a fresh V8 context rather than with eval in our own scope.
@@ -47,17 +48,18 @@ export function parseYouTube(raw: string): YtTarget {
 
 // ---------- videos ----------
 
-export type YtFormat = { itag: number; label: string; ext: "mp4" | "m4a"; kind: "video" | "audio"; size?: number };
+export type YtFormat = { id: string; label: string; ext: "mp4" | "m4a"; kind: "video" | "audio"; size?: number };
 export type YtVideo = { id: string; title: string; author?: string; thumbnail?: string; duration?: number; link: string; formats: YtFormat[] };
 
 export async function getYouTubeVideo(id: string): Promise<YtVideo> {
+  if ((await capabilities()).ytdlp) return ytdlpVideo(id);
   const api = await yt();
   const info = await api.getBasicInfo(id);
   const status = info.playability_status?.status;
   if (status && status !== "OK") {
     const reason = info.playability_status?.reason || `Video unavailable (${status})`;
     if (/not a bot|sign in to confirm/i.test(reason)) {
-      throw new Error("YouTube is blocking requests from this server. Run PinDrop locally to download from YouTube.");
+      throw new Error("YouTube is blocking these requests. Install yt-dlp (brew install yt-dlp ffmpeg) and restart PinDrop.");
     }
     throw new Error(reason);
   }
@@ -68,12 +70,12 @@ export async function getYouTubeVideo(id: string): Promise<YtVideo> {
   const muxed = (sd?.formats || []).filter((f) => f.mime_type.startsWith("video/mp4") && f.has_audio);
   muxed.sort((a, b) => (b.height || 0) - (a.height || 0));
   for (const f of muxed) {
-    formats.push({ itag: f.itag, label: `${f.quality_label || f.height + "p"} MP4`, ext: "mp4", kind: "video", size: f.content_length });
+    formats.push({ id: String(f.itag), label: `${f.quality_label || f.height + "p"} MP4`, ext: "mp4", kind: "video", size: f.content_length });
   }
   const audio = (sd?.adaptive_formats || [])
     .filter((f) => f.mime_type.startsWith("audio/mp4") && f.has_audio && !f.has_video)
     .sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0))[0];
-  if (audio) formats.push({ itag: audio.itag, label: "Audio only (M4A)", ext: "m4a", kind: "audio", size: audio.content_length });
+  if (audio) formats.push({ id: String(audio.itag), label: "Audio only (M4A)", ext: "m4a", kind: "audio", size: audio.content_length });
   if (!formats.length) throw new Error("No downloadable format for this video");
 
   const d = info.basic_info;
@@ -90,6 +92,7 @@ export async function getYouTubeVideo(id: string): Promise<YtVideo> {
 }
 
 export async function getYouTubePlaylist(id: string, limit = 100) {
+  if ((await capabilities()).ytdlp) return ytdlpPlaylist(id, limit);
   const api = await yt();
   let page = await api.getPlaylist(id);
   const ids: string[] = [];

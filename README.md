@@ -26,12 +26,19 @@ npm run dev     # http://localhost:3000
 - `app/api/youtube/download`: streams the chosen format through the server (YouTube stream URLs only work from the IP that requested them).
 - `lib/sources.ts`: per-tab copy, link matching and result mapping. Add a new source here and it gets its own tab.
 
+## YouTube setup (recommended)
+YouTube downloads work best through yt-dlp. On a Mac:
+```
+brew install yt-dlp ffmpeg deno
+```
+Restart `npm run dev` afterwards. With ffmpeg you get up to 1080p MP4 with sound; without it, YouTube's combined files (usually 360p). Keep yt-dlp current with `brew upgrade yt-dlp` when YouTube downloads start failing. Set `YTDLP_PATH` / `FFMPEG_PATH` if they aren't on your PATH. Without yt-dlp, PinDrop falls back to youtubei.js, which YouTube often blocks.
+
 ## Optional settings
 - `NEXT_PUBLIC_PINTEREST_EXAMPLE` / `NEXT_PUBLIC_YOUTUBE_EXAMPLE`: a link you have permission to use. When set, the tab shows a "Try an example" action that loads and runs it.
 
 ## Notes
-- YouTube serves only progressive MP4s with sound built in (usually 360p) without remuxing, so that is the video download. Higher resolutions would need ffmpeg to merge separate video and audio streams.
 - YouTube often blocks data-centre IPs (Vercel included) with a "confirm you're not a bot" check. The YouTube tab then shows that message; running PinDrop locally works.
 - Only public pins and boards work.
+- When Pinterest refuses its board API (common for logged-out requests), PinDrop reads the public board page instead, which only includes the first page of pins (about 25).
 - Boards are capped at 300 pins per scan. Change `limit` in `getBoardVideos` to raise it.
 - If a deployed instance starts returning errors, Pinterest may be rate-limiting Vercel's IPs. Running locally always works.

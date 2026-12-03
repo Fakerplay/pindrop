@@ -148,7 +148,7 @@ export const pinterest: Source = {
 
 // ---------- YouTube ----------
 
-type YtFormat = { itag: number; label: string; ext: "mp4" | "m4a"; kind: "video" | "audio"; size?: number };
+type YtFormat = { id: string; label: string; ext: "mp4" | "m4a"; kind: "video" | "audio"; size?: number };
 type YtVideo = { id: string; title: string; author?: string; thumbnail?: string; duration?: number; link: string; formats: YtFormat[] };
 
 export const youtube: Source = {
@@ -188,7 +188,7 @@ export const youtube: Source = {
         dims: fmt.label,
         fileName,
         downloadUrl: (inline?: boolean) =>
-          `/api/youtube/download?id=${v.id}&itag=${fmt.itag}&name=${encodeURIComponent(fileName)}${inline ? "&inline=1" : ""}`,
+          `/api/youtube/download?id=${v.id}&f=${fmt.id}&name=${encodeURIComponent(fileName)}${inline ? "&inline=1" : ""}`,
       }];
     });
     const n = items.length;
