@@ -2,21 +2,17 @@
 
 import { useMemo, useRef, useState } from "react";
 import JSZip from "jszip";
+import { analyzeLinks, type Platform } from "@/lib/links";
 
 type Clip = { url: string; width?: number; height?: number; duration?: number };
 type Pin = { pinId: string; title: string; thumbnail?: string; link: string; clips: Clip[] };
 type Item = { key: string; pin: Pin; clip: Clip; index: number; source: string };
 type Job = { input: string; status: "queued" | "working" | "done" | "error"; note?: string };
 
-const URL_RE = /(https?:\/\/[^\s,;"'<>]+|(?:www\.)?pinterest\.[a-z.]+\/[^\s,;"'<>]+|pin\.it\/[^\s,;"'<>]+)/gi;
-
-function extractLinks(text: string) {
-  const found = text.match(URL_RE) || [];
-  return [...new Set(found.map((s) => s.replace(/[).\]]+$/, "")).filter((s) => /pinterest\.|pin\.it/i.test(s)))];
-}
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50) || "clip";
 const fileName = (it: Item) => `${slug(it.pin.title)}-${it.pin.pinId}${it.pin.clips.length > 1 ? `-${it.index + 1}` : ""}.mp4`;
 const proxy = (it: Item, inline = false) =>
+  it.pin.pinId.startsWith("yt-") ? `/api/youtube/download?id=${encodeURIComponent(it.pin.pinId.slice(3))}&name=${encodeURIComponent(fileName(it))}${inline ? "&inline=1" : ""}` :
   `/api/download?url=${encodeURIComponent(it.clip.url)}&name=${encodeURIComponent(fileName(it))}${inline ? "&inline=1" : ""}`;
 const fmtDur = (ms?: number) => {
   if (!ms) return "";
@@ -25,6 +21,21 @@ const fmtDur = (ms?: number) => {
 };
 
 export default function Home() {
+  const [platform, setPlatform] = useState<Platform>("pinterest");
+  return <main className="wrap">
+    <header className="top"><a className="brand" href="/" aria-label="PinDrop home"><svg width="28" height="32" viewBox="0 0 28 32" fill="none" aria-hidden="true"><path d="M14 2C14 2 3 13 3 19a11 11 0 0 0 22 0C25 13 14 2 14 2Z" fill="currentColor"/><path d="M14 14v10m-4-4 4 4 4-4" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg><span>PinDrop</span></a><span className="muted tagline">Good references. Within reach.</span></header>
+    <div className="tabs" role="tablist" aria-label="Video platform">
+      {(["pinterest", "youtube"] as Platform[]).map((p, i) => <button key={p} id={`${p}-tab`} role="tab" aria-selected={platform === p} aria-controls={`${p}-panel`} tabIndex={platform === p ? 0 : -1} onClick={() => setPlatform(p)} onKeyDown={(e) => {
+        if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) { e.preventDefault(); const next = e.key === "Home" ? "pinterest" : e.key === "End" ? "youtube" : i === 0 ? "youtube" : "pinterest"; setPlatform(next); document.getElementById(`${next}-tab`)?.focus(); }
+      }}>{p === "pinterest" ? "Pinterest" : "YouTube"}</button>)}
+    </div>
+    {(["pinterest", "youtube"] as Platform[]).map(p => <section key={p} id={`${p}-panel`} role="tabpanel" aria-labelledby={`${p}-tab`} hidden={platform !== p}><Downloader platform={p}/></section>)}
+    <footer className="muted small foot">Only download content you own or have permission to use.</footer>
+  </main>;
+}
+
+function Downloader({ platform }: { platform: Platform }) {
+  const platformName = platform === "pinterest" ? "Pinterest" : "YouTube";
   const [text, setText] = useState("");
   const [jobs, setJobs] = useState<Job[]>([]);
   const [items, setItems] = useState<Item[]>([]);
@@ -33,14 +44,14 @@ export default function Home() {
   const [zipProgress, setZipProgress] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const links = useMemo(() => extractLinks(text), [text]);
+  const analysis = useMemo(() => analyzeLinks(text, platform), [text, platform]);
+  const { links } = analysis;
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
     if (!f) return;
     const content = await f.text();
-    const found = extractLinks(content);
-    setText((t) => [t.trim(), ...found].filter(Boolean).join("\n"));
+    setText((t) => [t.trim(), content.trim()].filter(Boolean).join("\n"));
     e.target.value = "";
   }
 
@@ -58,7 +69,7 @@ export default function Home() {
         const i = cursor++;
         update(i, { status: "working" });
         try {
-          const res = await fetch("/api/resolve", {
+          const res = await fetch(platform === "youtube" ? "/api/youtube/resolve" : "/api/resolve", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ url: queue[i].input }),
@@ -137,11 +148,12 @@ export default function Home() {
       }
     };
     await Promise.all([worker(), worker(), worker()]);
+    if (failed === chosen.length) { setZipProgress("No videos downloaded. Find the videos again and retry."); return; }
     setZipProgress("Building ZIP…");
     const blob = await zip.generateAsync({ type: "blob", compression: "STORE" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `pinterest-videos-${new Date().toISOString().slice(0, 10)}.zip`;
+    a.download = `${platform}-videos-${new Date().toISOString().slice(0, 10)}.zip`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
     setZipProgress(failed ? `Done — ${failed} clip(s) failed` : null);
@@ -154,43 +166,35 @@ export default function Home() {
   }
 
   return (
-    <main className="wrap">
-      <header className="top">
-        <div className="brand">
-          <span className="dot" /> PinDrop
-        </div>
-        <span className="muted">Pinterest video downloader</span>
-      </header>
-
+    <>
       <section className="hero">
-        <h1>Download Pinterest videos, one or a hundred.</h1>
-        <p className="muted">Paste pin links, pin.it short links, or a whole board URL. One per line.</p>
+        <h1>Download {platformName} videos.<br/><span>One or a hundred.</span></h1>
+        <p className="muted">Your next reference is a link away. Find it, preview it, save it.</p>
       </section>
-
-      <section className="card input">
-        <textarea
-          value={text}
+      <section className="card input" aria-label={`${platformName} links`}>
+        <label className="inputLabel" htmlFor={`${platform}-links`}>Paste {platformName} links</label>
+        <p id={`${platform}-hint`} className="muted small helper">{platform === "pinterest" ? "Pins, pin.it short links and public boards supported." : "Public videos and Shorts up to 20 minutes. No playlists."} One per line.</p>
+        <textarea id={`${platform}-links`} aria-describedby={`${platform}-hint ${platform}-feedback`}
+          value={text} rows={Math.min(10, Math.max(4, text.split("\n").length))}
           onChange={(e) => setText(e.target.value)}
-          placeholder={"https://www.pinterest.com/pin/1234567890/\nhttps://pin.it/abc123\nhttps://www.pinterest.com/username/board-name/"}
+          placeholder={platform === "pinterest" ? "https://pinterest.com/pin/…" : "https://youtube.com/watch?v=…"}
           spellCheck={false}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) fetchAll();
-          }}
+          onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); fetchAll(); } }}
         />
-        <div className="row">
-          <div className="row gap">
-            <button className="ghost" onClick={() => fileRef.current?.click()}>Upload .txt / .csv</button>
-            <input ref={fileRef} type="file" accept=".txt,.csv,text/plain,text/csv" hidden onChange={onFile} />
-            <span className="muted small">{links.length ? `${links.length} link${links.length === 1 ? "" : "s"} detected` : "No links yet"}</span>
-          </div>
-          <button className="primary" disabled={!links.length || busy} onClick={fetchAll}>
-            {busy ? "Fetching…" : "Fetch videos"}
-          </button>
+        <div id={`${platform}-feedback`} className={`feedback small ${analysis.unsupported ? "warning" : "muted"}`} role="status" aria-live="polite">
+          {!text.trim() ? "Add a link to get started" : <>{links.length} unique {platformName} link{links.length === 1 ? "" : "s"}{analysis.duplicates > 0 && ` · ${analysis.duplicates} duplicate${analysis.duplicates === 1 ? "" : "s"} removed`}{analysis.unsupported > 0 && ` · ${analysis.unsupported} unsupported entr${analysis.unsupported === 1 ? "y" : "ies"} ignored`}{!links.length && ` — paste a valid ${platformName} link.`}</>}
         </div>
+        <div className="row inputActions">
+          <button className="ghost" onClick={() => fileRef.current?.click()}>Upload .txt / .csv</button>
+          <input ref={fileRef} type="file" accept=".txt,.csv,text/plain,text/csv" hidden onChange={onFile} />
+          <button className="primary findButton" disabled={!links.length || busy} onClick={fetchAll}>{busy ? "Finding videos…" : "Find videos"}</button>
+        </div>
+        <p className="muted small previewHint">Preview and select videos before downloading.</p>
       </section>
-
+      <details className="help"><summary>Where do I find the link?</summary><p>{platform === "pinterest" ? "Open a pin in Pinterest, choose Share, then Copy link. For a public board, copy its URL from your browser’s address bar." : "Open a video or Short in YouTube, choose Share, then Copy link. Paste it above. Playlist and channel links are not supported."}</p><p>For several videos, paste one link per line or upload a text/CSV file containing links. Duplicate links are automatically removed.</p></details>
+      {platform === "youtube" && <p className="muted small youtubeNote">Downloads include sound. Available quality depends on the video; private, restricted and live streams are not supported.</p>}
       {jobs.length > 0 && (
-        <section className="jobs">
+        <section className="jobs" aria-label="Video lookup progress" aria-live="polite">
           {jobs.map((j, i) => (
             <div key={i} className={`job ${j.status}`}>
               <span className="pill">{j.status === "working" ? "…" : j.status === "done" ? "✓" : j.status === "error" ? "!" : "·"}</span>
@@ -221,7 +225,7 @@ export default function Home() {
           <section className="grid">
             {items.map((it) => (
               <article key={it.key} className={`tile ${selected.has(it.key) ? "on" : ""}`}>
-                <div className="media" onClick={() => toggle(it.key)}>
+                <div className={`media ${platform === "youtube" ? "landscape" : ""}`}>
                   <video
                     src={it.clip.url}
                     poster={it.pin.thumbnail}
@@ -229,10 +233,11 @@ export default function Home() {
                     loop
                     playsInline
                     preload="none"
-                    onMouseEnter={(e) => e.currentTarget.play().catch(() => {})}
+                    controls={platform === "youtube"}
+                    onMouseEnter={(e) => { if (platform === "pinterest") e.currentTarget.play().catch(() => {}); }}
                     onMouseLeave={(e) => e.currentTarget.pause()}
                   />
-                  <input type="checkbox" className="tick" checked={selected.has(it.key)} readOnly />
+                  <input type="checkbox" className="tick" aria-label={`Select ${it.pin.title}`} checked={selected.has(it.key)} onChange={() => toggle(it.key)} />
                   {it.clip.duration ? <span className="dur">{fmtDur(it.clip.duration)}</span> : null}
                 </div>
                 <div className="meta">
@@ -251,9 +256,6 @@ export default function Home() {
         </>
       )}
 
-      <footer className="muted small foot">
-        Works with public pins and boards. Only download content you have the right to use.
-      </footer>
-    </main>
+    </>
   );
 }
