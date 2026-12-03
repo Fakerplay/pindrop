@@ -4,12 +4,20 @@ import { useEffect, useState } from "react";
 import Downloader from "./Downloader";
 import { SOURCES, type Source } from "@/lib/sources";
 
+// Pixel-art pin with a download arrow, drawn on a 10×10 grid.
+const PIN_ROWS = [[3, 6], [2, 7], [1, 8], [1, 8], [1, 8], [1, 8], [1, 8], [2, 7], [3, 6], [4, 5]];
+const ARROW = new Set(["4,2", "5,2", "4,3", "5,3", "3,4", "4,4", "5,4", "6,4", "4,5", "5,5"]);
+
 function Mark() {
-  // A map pin that doubles as a drop: the point is the download direction.
+  const cells: React.ReactElement[] = [];
+  PIN_ROWS.forEach(([a, b], y) => {
+    for (let x = a; x <= b; x++) {
+      cells.push(<rect key={`${x},${y}`} x={x} y={y} width="1" height="1" fill={ARROW.has(`${x},${y}`) ? "var(--bg)" : "currentColor"} />);
+    }
+  });
   return (
-    <svg className="mark" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M12 2.5c-4.3 0-7.5 3.2-7.5 7.4 0 4.6 4.6 9 6.6 11.1.5.5 1.3.5 1.8 0 2-2.1 6.6-6.5 6.6-11.1 0-4.2-3.2-7.4-7.5-7.4Z" fill="currentColor" />
-      <path d="M12 6.8v5.6m0 0-2.4-2.3m2.4 2.3 2.4-2.3" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    <svg className="mark" width="30" height="30" viewBox="0 0 10 10" shapeRendering="crispEdges" aria-hidden="true">
+      {cells}
     </svg>
   );
 }
@@ -39,7 +47,7 @@ export default function Home() {
           <Mark />
           <span className="wordmark">PinDrop</span>
         </div>
-        <span className="muted small">Video downloader</span>
+        <span className="hud small"><span className="blink">Insert link</span><span className="hudSub"> · Video downloader</span></span>
       </header>
 
       <div className="tabsRow">
