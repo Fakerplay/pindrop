@@ -119,10 +119,10 @@ export const pinterest: Source = {
   isSupported: (u) => /(^|\/\/|\.)(pinterest\.[a-z.]+|pin\.it)\//i.test(u) || /^(www\.)?pinterest\.|^pin\.it/i.test(u),
   zipName: "pinterest-videos",
   async resolve(url) {
-    const data = await post<{ kind: string; results: Pin[]; boardName?: string; scanned?: number }>("/api/resolve", url);
+    const data = await post<{ kind: string; results: Pin[]; boardName?: string; scanned?: number; partial?: boolean }>("/api/resolve", url);
     const items: Item[] = (data.results || []).flatMap((pin) =>
       pin.clips.map((clip, index) => {
-        const fileName = `${slug(pin.title)}-${pin.pinId}${pin.clips.length > 1 ? `-${index + 1}` : ""}.mp4`;
+        const fileName = `${slug(pin.title)}${/^\d+$/.test(pin.pinId) ? `-${pin.pinId}` : ""}${pin.clips.length > 1 ? `-${index + 1}` : ""}.mp4`;
         return {
           key: `pin:${pin.pinId}:${index}`,
           title: pin.title + (pin.clips.length > 1 ? ` · ${index + 1}/${pin.clips.length}` : ""),
@@ -140,7 +140,7 @@ export const pinterest: Source = {
     const n = items.length;
     const note =
       data.kind === "board"
-        ? `${data.boardName}: ${plural(n, "video")} from ${data.scanned} pins`
+        ? `${data.boardName}: ${plural(n, "video")} from ${data.scanned} pins${data.partial ? " (first page only)" : ""}`
         : n ? plural(n, "clip") : "No video found";
     return { items, note };
   },

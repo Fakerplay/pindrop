@@ -166,6 +166,66 @@ async function scrapePinHtml(id: string, apiPin: unknown): Promise<PinResult> {
 // ---------- boards ----------
 
 export async function getBoardVideos(t: Extract<Target, { kind: "board" }>, limit = 300) {
+  try {
+    return await getBoardVideosApi(t, limit);
+  } catch (e) {
+    // Pinterest often refuses its resource API for logged-out requests (403).
+    // Fall back to the public board page, which embeds the first page of pins.
+    try {
+      return await scrapeBoardHtml(t);
+    } catch {
+      throw e;
+    }
+  }
+}
+
+async function scrapeBoardHtml(t: Extract<Target, { kind: "board" }>) {
+  const path = `/${t.username}/${t.slug}/${t.section ? t.section + "/" : ""}`;
+  const res = await fetch(BASE + path, { headers: { "User-Agent": UA, Accept: "text/html" }, cache: "no-store" });
+  if (!res.ok) throw new Error(`Board page returned ${res.status}`);
+  const html = await res.text();
+  const raw = html.match(/<script[^>]*id="__PWS_INITIAL_PROPS__"[^>]*>([\s\S]*?)<\/script>/)?.[1]
+    || html.match(/<script[^>]*id="__PWS_DATA__"[^>]*>([\s\S]*?)<\/script>/)?.[1];
+  if (!raw) throw new Error("Couldn't read the board page");
+  const data = JSON.parse(raw);
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const pins = new Map<string, any>();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const walk = (o: any, depth = 0) => {
+    if (!o || typeof o !== "object" || depth > 40) return;
+    if (Array.isArray(o)) return o.forEach((x) => walk(x, depth + 1));
+    if (o.type === "pin" && typeof o.id === "string") pins.set(o.id, { ...(pins.get(o.id) || {}), ...o });
+    for (const v of Object.values(o)) walk(v, depth + 1);
+  };
+  walk(data);
+
+  const boardName =
+    html.match(/<meta[^>]+property="og:title"[^>]+content="([^"]+)"/)?.[1]?.replace(/\s*\|.*$/, "") || t.slug.replace(/-/g, " ");
+  const results: PinResult[] = [];
+  let n = 0;
+  for (const [id, p] of pins) {
+    let clips = clipsFromPin(p);
+    if (!clips.length && /^\d+$/.test(id) && (p.story_pin_data_id || p.is_video)) {
+      try { clips = (await getPin(id)).clips; } catch { /* skip */ }
+    }
+    if (!clips.length) continue;
+    n++;
+    const numeric = /^\d+$/.test(id);
+    const title = (p.title || p.grid_title || p.description || "").trim().slice(0, 120) || `${boardName} ${n}`;
+    results.push({
+      pinId: numeric ? id : `${t.slug}-${n}`,
+      title,
+      thumbnail: p.images?.["736x"]?.url || p.images?.orig?.url || p.images?.["474x"]?.url,
+      link: numeric ? `${BASE}/pin/${id}/` : BASE + path,
+      clips,
+    });
+  }
+  if (!results.length) throw new Error("No videos found on this board page");
+  return { boardName, scanned: pins.size, results, partial: true };
+}
+
+async function getBoardVideosApi(t: Extract<Target, { kind: "board" }>, limit = 300) {
   const board = await resource(
     "BoardResource",
     { username: t.username, slug: t.slug, field_set_key: "detailed" },
