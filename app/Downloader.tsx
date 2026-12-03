@@ -10,6 +10,16 @@ const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const MIN_ROWS = 4;
 const MAX_ROWS = 14;
 
+// Segmented pixel progress bar (purely visual).
+function Segments({ done, total, count = 12 }: { done: number; total: number; count?: number }) {
+  const filled = total ? Math.round((done / total) * count) : 0;
+  return (
+    <span className="segments" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
+      {Array.from({ length: count }, (_, i) => <i key={i} className={i < filled ? "on" : ""} />)}
+    </span>
+  );
+}
+
 export default function Downloader({ source, others, onSwitch }: { source: Source; others: Source[]; onSwitch: (id: Source["id"]) => void }) {
   const [text, setText] = useState("");
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -211,7 +221,7 @@ export default function Downloader({ source, others, onSwitch }: { source: Sourc
             <button type="button" className="primary find" disabled={!links.length || busy} onClick={() => findAll()}>
               {busy ? "Finding…" : "Find videos"}
             </button>
-            <span className="muted small">Preview videos before downloading</span>
+            <span className="muted small">« Preview videos before downloading »</span>
           </div>
         </div>
 
@@ -225,6 +235,10 @@ export default function Downloader({ source, others, onSwitch }: { source: Sourc
 
       {jobs.length > 0 && (
         <section className="jobs">
+          <div className="jobsHead">
+            <span className="px-label">{busy ? "⌛ Loading…" : "★ Scan complete"}</span>
+            <Segments done={jobs.filter((j) => j.status === "done" || j.status === "error").length} total={jobs.length} />
+          </div>
           {jobs.map((j, i) => (
             <div key={i} className={`job ${j.status}`}>
               <span className="pill">{j.status === "working" ? "…" : j.status === "done" ? "✓" : j.status === "error" ? "!" : "·"}</span>
@@ -243,10 +257,18 @@ export default function Downloader({ source, others, onSwitch }: { source: Sourc
               {selected.size} of {items.length} selected
             </label>
             <div className="row gap">
-              {zipProgress && <span className="muted small">{zipProgress}</span>}
+              {zipProgress && (
+                <span className="zipProg">
+                  {(() => {
+                    const m = zipProgress.match(/(\d+) \/ (\d+)/);
+                    return m ? <Segments done={+m[1]} total={+m[2]} count={8} /> : null;
+                  })()}
+                  <span className="muted small">{zipProgress}</span>
+                </span>
+              )}
               <button className="ghost" onClick={clearAll}>Clear</button>
               <button className="ghost" disabled={!chosen.length} onClick={downloadEach}>Download separately</button>
-              <button className="primary" disabled={!chosen.length || !!zipProgress?.startsWith("Fetch") || zipProgress === "Building ZIP…"} onClick={downloadZip}>
+              <button className="primary zip" disabled={!chosen.length || !!zipProgress?.startsWith("Fetch") || zipProgress === "Building ZIP…"} onClick={downloadZip}>
                 Download ZIP ({chosen.length})
               </button>
             </div>

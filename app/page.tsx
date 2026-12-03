@@ -47,7 +47,7 @@ export default function Home() {
           <Mark />
           <span className="wordmark">PinDrop</span>
         </div>
-        <span className="hud small"><span className="blink">Insert link</span><span className="hudSub"> · Video downloader</span></span>
+        <span className="hud"><span className="hudSub">Video downloader</span><span className="coin"><span className="blink">Insert link</span></span></span>
       </header>
 
       <div className="tabsRow">
