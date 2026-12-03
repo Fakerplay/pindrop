@@ -1,7 +1,7 @@
 import "./globals.css";
 import type { Metadata } from "next";
 
-export const metadata: Metadata = { title: "PinDrop — Pinterest video downloader", description: "Download Pinterest video clips, one at a time or in bulk." };
+export const metadata: Metadata = { title: "PinDrop — Pinterest and YouTube video downloader", description: "Download Pinterest and YouTube videos, one at a time or in bulk." };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
