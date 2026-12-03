@@ -10,12 +10,12 @@ export async function GET(req: Request) {
 
   let u: URL;
   try { u = new URL(target); } catch { return new Response("Bad url", { status: 400 }); }
-  // Only proxy Pinterest's media CDN — never act as an open proxy
+  // Only proxy the supported media CDNs — never act as an open proxy
   if (u.protocol !== "https:" || !/(^|\.)pinimg\.com$/i.test(u.hostname)) {
     return new Response("Host not allowed", { status: 403 });
   }
 
-  const upstream = await fetch(u, { headers: { Referer: "https://www.pinterest.com/", "User-Agent": "Mozilla/5.0" } });
+  const upstream = await fetch(u, { redirect: "error", signal: AbortSignal.timeout(30000), headers: { Referer: "https://www.pinterest.com/", "User-Agent": "Mozilla/5.0" } });
   if (!upstream.ok || !upstream.body) return new Response(`Upstream ${upstream.status}`, { status: 502 });
 
   const headers = new Headers({
